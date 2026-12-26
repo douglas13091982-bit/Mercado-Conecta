@@ -1,0 +1,30 @@
+name: Testes do Mercado Conecta
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: supabase/setup-cli@v3
+        with:
+          version: ^2.95
+      - name: Iniciar Supabase descartável
+        run: supabase start > /dev/null
+      - name: Testar RLS pela API local
+        run: npm run test:api
+      - if: always()
+        run: supabase stop --no-backup
