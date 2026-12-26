@@ -32,7 +32,7 @@ values ('Administrador', 'admin@example.invalid', 'admin');
 | --- | --- |
 | `npm test` | Validação de cadastros, perfis e respostas incompatíveis com a unidade |
 | `npm run build` | TypeScript em modo estrito e pacote Vite |
-| `npm run test:api` | Requer `supabase start` local. Cria contas temporárias, tenta acesso entre unidades, verifica transferência, desativação, auditoria e restrição de cadastro |
+| `npm run test:api` | Requer `supabase start` local. Verifica o link de login pelo Mailpit local, cria contas temporárias, tenta acesso entre unidades, verifica transferência, desativação, auditoria e restrição de cadastro |
 
 O teste de integração recusa uma URL fora do Supabase CLI local. Use uma instância descartável. Os registros de auditoria ficam no banco local de teste. Nenhum segredo remoto é necessário.
 

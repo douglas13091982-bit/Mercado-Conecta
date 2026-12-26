@@ -34,9 +34,11 @@ export async function saveRecord(
   change: { table: 'mc_members'; data: StaffInput } | { table: 'mc_units'; data: UnitInput },
   id?: string,
 ) {
-  const table = db.from(change.table)
-  const request = id ? table.update(change.data).eq('id', id)
-    : change.table === 'mc_members' ? table.insert(change.data) : table.insert(change.data)
+  const request = id
+    ? db.from(change.table).update(change.data).eq('id', id)
+    : change.table === 'mc_members'
+      ? db.from('mc_members').insert(change.data)
+      : db.from('mc_units').insert(change.data)
   const { error } = await request.select('id').single()
   if (!error) return
   if (error.code === '23505') {

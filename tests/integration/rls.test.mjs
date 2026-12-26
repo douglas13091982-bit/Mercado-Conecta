@@ -92,3 +92,52 @@ test('isolamento por unidade na API REST e bloqueio na sessão já aberta', asyn
   const rejected = await fresh().auth.signInWithOtp({email:'blocked-'+run+'@example.com'})
   assert.ok(rejected.error, 'O hook deve negar cadastro de e-mail não autorizado')
 })
+
+// O Mailpit só recebe mensagens geradas no ambiente do CLI. Nunca imprime o link.
+async function readLocalLink(email) {
+  const mailbox = 'http://127.0.0.1:54324/api/v1'
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const {messages} = await (await fetch(mailbox + '/messages')).json()
+    const entry = messages.find(m => m.To.some(to => to.Address === email))
+    if (entry) {
+      const {HTML} = await (await fetch(mailbox + '/message/' + encodeURIComponent(entry.ID))).json()
+      const href = HTML.match(/href="([^"]+\/auth\/v1\/verify\?[^"]+)"/i)?.[1]
+      if (!href) throw new Error('Link de confirmação ausente no e-mail local')
+      const link = new URL(href.replaceAll('&amp;', '&'))
+      if (!['http://127.0.0.1:54321','http://localhost:54321'].includes(link.origin)) {
+        throw new Error('Link de teste fora da instância local')
+      }
+      return link
+    }
+    await new Promise(resolve => setTimeout(resolve, 400))
+  }
+  throw new Error('O e-mail local não chegou')
+}
+
+test('primeiro login com link local, verificação PKCE e vínculo de e-mail', async t => {
+  const email = 'login-'+randomUUID()+'@example.com'
+  const member = await ok(setup.from('mc_members').insert({
+    email, name: 'Admin de teste', role: 'admin'
+  }).select('id').single())
+  t.after(async () => {
+    const record = await ok(setup.from('mc_members').delete().eq('id',member.id).select('auth_id').single())
+    if (record.auth_id) await ok(setup.auth.admin.deleteUser(record.auth_id))
+  })
+
+  const db = createClient(url.origin, publicKey, {
+    auth: {flowType:'pkce', persistSession:false, autoRefreshToken:false, detectSessionInUrl:false},
+  })
+  await ok(db.auth.signInWithOtp({
+    email, options: {emailRedirectTo:'http://localhost:5173/',shouldCreateUser:true}
+  }))
+  const link = await readLocalLink(email)
+  const result = await fetch(link,{redirect:'manual'})
+  const target = new URL(result.headers.get('location') || 'http://localhost/')
+  const code = target.searchParams.get('code')
+  if (!code || target.origin !== 'http://localhost:5173') throw new Error('Falha no retorno PKCE')
+  await ok(db.auth.exchangeCodeForSession(code))
+  assert.equal(await ok(db.rpc('mc_bind_account')),true)
+  const profile = await ok(db.from('mc_members').select('role').eq('id',member.id).single())
+  assert.equal(profile.role,'admin')
+  await ok(db.auth.signOut())
+})
