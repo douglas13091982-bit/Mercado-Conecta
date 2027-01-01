@@ -31,9 +31,11 @@ async function denied(request) {
 test('isolamento por unidade na API REST e bloqueio na sessão já aberta', async t => {
   const run = randomUUID()
   const accounts = []
+  const orderIds = []
   const memberIds = []
   const units = []
   t.after(async () => {
+    for (const id of orderIds) await ok(setup.from('mc_orders').delete().eq('id',id))
     for (const id of memberIds) await ok(setup.from('mc_members').delete().eq('id', id))
     for (const id of accounts) await ok(setup.auth.admin.deleteUser(id))
     for (const id of units) await ok(setup.from('mc_units').delete().eq('id', id))
@@ -78,6 +80,49 @@ test('isolamento por unidade na API REST e bloqueio na sessão já aberta', asyn
   await denied(admin.from('mc_members').update({role:'admin'}).eq('id',me).select())
   await denied(one.from('mc_members').delete().eq('id',me).select())
 
+  const change=(db,action,id,revision,data={})=>db.rpc('mc_change',{
+    p_action:action,p_id:id,p_revision:revision,p_data:data
+  })
+  const rejectedChange=async req=>{
+    const result=await req
+    assert.ok(/^MC_/.test(result.error?.message||''),'Permissão ou transição inválida foi aceita')
+  }
+  const data={unit_id:a,number:'1042',items:[
+    {qty:2,name:'Arroz 1 kg',ignored:'untrusted'},{qty:1,name:'Café'}
+  ]}
+  await rejectedChange(change(one,'create',null,null,data))
+  await rejectedChange(change(admin,'create',null,null,{...data,items:[{qty:1,name:'Rua Fictícia 30'}]}))
+  const remote=await ok(change(admin,'create',null,null,data))
+  orderIds.push(remote)
+  await rejectedChange(change(admin,'create',null,null,{...data,number:'01042'}))
+  const second=await ok(change(admin,'create',null,null,{...data,unit_id:b}))
+  orderIds.push(second)
+  const read=async (db,id=remote)=>ok(db.from('mc_orders').select('*').eq('id',id).single())
+  const first=await read(one)
+  assert.equal(first.items[0].ignored,undefined)
+  assert.equal(first.status,'sent')
+  await denied(two.from('mc_orders').select('*').eq('id',remote))
+  await denied(two.from('mc_events').select('*').eq('order_id',remote))
+  await denied(one.from('mc_orders').update({status:'authorized'}).eq('id',remote).select())
+  await rejectedChange(change(two,'accept',remote,1))
+  await ok(change(one,'accept',remote,1))
+  await rejectedChange(change(one,'check',remote,1,{index:0,done:true}))
+  await ok(change(one,'missing',remote,2,{index:0,suggestion:'Arroz integral'}))
+  await ok(change(one,'check',remote,3,{index:1,done:true}))
+  assert.equal((await read(admin)).status,'missing')
+  await rejectedChange(change(one,'remove',remote,4,{index:0,adjusted:true}))
+  await rejectedChange(change(admin,'remove',remote,4,{index:0}))
+  await ok(change(admin,'replace',remote,4,{index:0,adjusted:true,item:{name:'Arroz integral',qty:2}}))
+  assert.equal((await read(one)).status,'work')
+  await ok(change(one,'check',remote,5,{index:0,done:true}))
+  assert.equal((await read(admin)).status,'ready')
+  await ok(change(admin,'edit',second,1,{items:data.items}))
+  await ok(change(two,'accept',second,2))
+  await ok(change(two,'missing',second,3,{index:0}))
+  await ok(change(admin,'remove',second,4,{index:0,adjusted:true}))
+  await ok(change(admin,'cancel',second,5))
+  await rejectedChange(change(two,'check',second,6,{index:0,done:true}))
+  assert.equal((await read(two,second)).status,'cancelled')
   await ok(one.auth.updateUser({data:{role:'admin',unit_id:b}}))
   assert.deepEqual(await ok(one.from('mc_units').select('id')),[{id:a}])
   await ok(admin.from('mc_members').update({unit_id:b}).eq('id',me).select().single())

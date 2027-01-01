@@ -22,14 +22,6 @@ jobs:
       - uses: supabase/setup-cli@v3
         with:
           version: ^2.95
-      - name: Preparar as migrações independentes da operação
-        run: |
-          supabase --version
-          supabase migration new --help
-          supabase migration new mc_orders
-          sleep 1
-          supabase migration new mc_pickup
-          ls supabase/migrations
       - name: Iniciar Supabase descartável
         run: supabase start > /dev/null
       - name: Testar RLS pela API local
