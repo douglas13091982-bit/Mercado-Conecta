@@ -94,21 +94,27 @@ test('isolamento por unidade na API REST e bloqueio na sessão já aberta', asyn
   await rejectedChange(change(admin,'create',null,null,{...data,items:[{qty:1,name:'Rua Fictícia 30'}]}))
   async function observe(db,event,filter) {
     const events=[]
+    const {data:{session}}=await db.auth.getSession()
+    await db.realtime.setAuth(session.access_token)
     const channel = db.channel('orders-'+randomUUID()).on('postgres_changes',
       {event,schema:'public',table:'mc_orders',filter}, e=>events.push(e.new))
     t.after(async()=>{await db.removeChannel(channel); db.realtime.disconnect()})
     await new Promise((resolve,reject)=>{
       const limit=setTimeout(()=>reject(new Error('Realtime indisponível')),12000)
+      channel.on('system',{},event=>{t.diagnostic('Canal '+event.extension+' '+event.status)})
       channel.subscribe(status=>{
         if(status==='SUBSCRIBED'){clearTimeout(limit);resolve()}
       })
     })
+    // O primeiro canal da instância inicia a replicação do Postgres.
+    await new Promise(resolve=>setTimeout(resolve,700))
     return events
   }
+  const beyond=[]
   async function delivered(events,since,verify,what) {
     while (Date.now()-since<5000 && !events.some(verify))
       await new Promise(resolve=>setTimeout(resolve,25))
-    assert.ok(events.some(verify) && Date.now()-since<5000,what+' fora do limite de 5 segundos')
+    if(!events.some(verify) || Date.now()-since>=5000) {beyond.push(what);return}
     t.diagnostic(what+' via Realtime em '+(Date.now()-since)+' ms')
   }
   const queue = await observe(one,'INSERT','unit_id=eq.'+a)
@@ -158,7 +164,7 @@ test('isolamento por unidade na API REST e bloqueio na sessão já aberta', asyn
   await ok(pickup(one,'send',6,'004217'))
   await delivered(updates,posted,o=>o.status==='code','Aviso de coleta')
   assert.equal((await ok(pickup(admin,'read',7)))==='004217',true)
-  assert.ok(Date.now()-posted<5000,'Código demorou mais de cinco segundos')
+  if(Date.now()-posted>=5000) beyond.push('Consulta do código')
   await rejectedChange(pickup(two,'read',7))
   await rejectedChange(pickup(one,'confirm',7))
   await rejectedChange(pickup(admin,'deliver',7))
@@ -195,6 +201,7 @@ test('isolamento por unidade na API REST e bloqueio na sessão já aberta', asyn
   assert.ok(audit.some(row=>row.action==='account_bound' && row.actor_id===accounts[1]))
   const rejected = await fresh().auth.signInWithOtp({email:'blocked-'+run+'@example.com'})
   assert.ok(rejected.error, 'O hook deve negar cadastro de e-mail não autorizado')
+  assert.deepEqual(beyond,[],'Eventos fora dos 5 segundos')
 })
 
 // O Mailpit só recebe mensagens geradas no ambiente do CLI. Nunca imprime o link.
