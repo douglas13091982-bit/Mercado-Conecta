@@ -27,6 +27,7 @@ jobs:
       - name: Testar RLS pela API local
         run: npm run test:api
       - name: Testar telas com duas sessões locais no Chrome
+        if: ${{ !cancelled() }}
         run: |
           npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
           node --test tests/ui/flow.test.mjs

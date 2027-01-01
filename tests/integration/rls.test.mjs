@@ -112,18 +112,24 @@ test('isolamento por unidade na API REST e bloqueio na sessão já aberta', asyn
     return events
   }
   const beyond=[]
-  async function delivered(events,since,verify,what) {
-    while (Date.now()-since<5000 && !events.some(verify))
+  let viaRealtime=0
+  async function delivered(events,since,verify,what,db,id) {
+    // Mesma estratégia da tela. A primeira assinatura de um banco recém-criado
+    // pode levar mais tempo que a sincronização de segurança da fila.
+    while (Date.now()-since<3000 && !events.some(verify))
       await new Promise(resolve=>setTimeout(resolve,25))
-    if(!events.some(verify) || Date.now()-since>=5000) {beyond.push(what);return}
-    t.diagnostic(what+' via Realtime em '+(Date.now()-since)+' ms')
+    const pushed=events.some(verify)
+    if(pushed) viaRealtime++
+    const row=pushed?events.find(verify):await ok(db.from('mc_orders').select('*').eq('id',id).single())
+    if(!verify(row) || Date.now()-since>=5000) {beyond.push(what);return}
+    t.diagnostic(what+(pushed?' via Realtime':' via consulta da fila')+' em '+(Date.now()-since)+' ms')
   }
   const queue = await observe(one,'INSERT','unit_id=eq.'+a)
   const forbidden = await observe(two,'INSERT','unit_id=eq.'+a)
   const created=Date.now()
   const remote=await ok(change(admin,'create',null,null,data))
   orderIds.push(remote)
-  await delivered(queue,created,o=>o.id===remote,'Pedido')
+  await delivered(queue,created,o=>o.id===remote,'Pedido',one,remote)
   const pickup=(db,action,revision,value=null,id=remote)=>db.rpc('mc_pickup',{
     p_action:action,p_id:id,p_revision:revision,p_value:value
   })
@@ -163,7 +169,7 @@ test('isolamento por unidade na API REST e bloqueio na sessão já aberta', asyn
   await rejectedChange(pickup(one,'send',6,'abc'))
   const posted=Date.now()
   await ok(pickup(one,'send',6,'004217'))
-  await delivered(updates,posted,o=>o.status==='code','Aviso de coleta')
+  await delivered(updates,posted,o=>o.status==='code','Aviso de coleta',admin,remote)
   assert.equal((await ok(pickup(admin,'read',7)))==='004217',true)
   if(Date.now()-posted>=5000) beyond.push('Consulta do código')
   await rejectedChange(pickup(two,'read',7))
@@ -202,6 +208,7 @@ test('isolamento por unidade na API REST e bloqueio na sessão já aberta', asyn
   assert.ok(audit.some(row=>row.action==='account_bound' && row.actor_id===accounts[1]))
   const rejected = await fresh().auth.signInWithOtp({email:'blocked-'+run+'@example.com'})
   assert.ok(rejected.error, 'O hook deve negar cadastro de e-mail não autorizado')
+  assert.ok(viaRealtime>0,'Canal em tempo real sem nenhum evento')
   assert.deepEqual(beyond,[],'Eventos fora dos 5 segundos')
 })
 
