@@ -24,6 +24,8 @@ jobs:
           version: ^2.95
       - name: Iniciar Supabase descartável
         run: supabase start > /dev/null
+      - name: Verificar o vencimento dos códigos em transação de teste
+        run: docker exec -i supabase_db_mercado-conecta psql -X -q -U postgres -d postgres -v ON_ERROR_STOP=1 < tests/integration/retention.sql
       - name: Testar RLS pela API local
         run: npm run test:api
       - name: Testar telas com duas sessões locais no Chrome

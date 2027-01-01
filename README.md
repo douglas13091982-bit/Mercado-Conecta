@@ -59,7 +59,9 @@ values ('Administrador', 'admin@example.invalid', 'admin');
 | `npm test` | Validação de cadastros, perfis, leitura de texto, atraso e bloqueio do código |
 | `npm run build` | TypeScript em modo estrito e pacote Vite |
 | `npm run test:api` | Requer `supabase start` local. Verifica o link de login pelo Mailpit local, cria contas temporárias, tenta acesso entre unidades, verifica transferência, desativação, auditoria e restrição de cadastro. Exercita duplicação, falta, edição, cancelamento, retirada, reenvio e Realtime com duas unidades |
-| `node --test tests/ui/flow.test.mjs` | Com Chrome, Playwright, a porta 5173 livre e Supabase CLI local. Exercita duas sessões, incluindo celular de 360 px, revisão, substituição, código recusado e entregue e perda de conexão |
+| `node --test tests/ui/flow.test.mjs` | Com Chrome, Playwright, a porta 5173 livre e Supabase CLI local. Exercita duas sessões, incluindo celular de 360 px, revisão, substituição, recusa e reenvio do código, entrega e perda de conexão |
+
+O arquivo `tests/integration/retention.sql` verifica o prazo de 24 horas e a limpeza com o comando registrado no pg_cron. Rode apenas no Supabase CLI descartável, com o cliente psql e interrupção em caso de erro. A transação termina com rollback.
 
 Para executar a verificação de tela, instale o Playwright de teste com `npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1`. O teste gera uma compilação temporária com a chave pública do Supabase local. Gere outra compilação para usar um ambiente diferente.
 

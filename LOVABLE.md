@@ -2,7 +2,7 @@
 
 ## 1. Importar o ZIP
 
-1. Abra o [painel do Lovable](https://lovable.dev/). Crie um projeto separado para Mercado Conecta. No campo inicial, clique em **+**, **Import project to Lovable** e, em **Everything else**, escolha **Upload code**.
+1. Abra o [painel do Lovable](https://lovable.dev/). A importação cria um projeto separado para Mercado Conecta. No campo inicial, clique em **+**, **Import project to Lovable** e, em **Everything else**, escolha **Upload code**.
 2. Selecione **Mercado-Conecta-Lovable.zip** sem descompactar. Confira o aviso sobre créditos e clique em **Start import**. O Lovable pode adaptar o código durante a importação. [Documentação e condições de uso](https://docs.lovable.dev/features/projects/import-project).
 3. Aguarde o relatório de migração e confira **Still needed**. Não há registros, contas ou chaves a importar. Antes de aceitar recursos pagos, confira o custo. Não vincule nenhum projeto ou repositório do Menu Chef.
 

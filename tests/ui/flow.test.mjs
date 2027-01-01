@@ -101,7 +101,10 @@ test('dois navegadores com o Supabase local e tela móvel de 360 px', {timeout:1
   await admin.getByLabel(/Já fiz esse ajuste/).check()
   await click(admin,'Substituir item')
   await market.getByText('Café especial',{exact:false}).first().waitFor()
-  await market.getByRole('checkbox').check()
+  // A marcação é controlada pela revisão devolvida pelo servidor.
+  await market.getByRole('checkbox').click()
+  await button(market,'Enviar código').waitFor()
+  assert.equal(await market.getByRole('checkbox').isChecked(),true)
   await fits(market)
   await click(admin,'Fechar')
   await admin.locator('nav button').filter({hasText:'Códigos'}).click()
