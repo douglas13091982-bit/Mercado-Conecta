@@ -92,8 +92,34 @@ test('isolamento por unidade na API REST e bloqueio na sessão já aberta', asyn
   ]}
   await rejectedChange(change(one,'create',null,null,data))
   await rejectedChange(change(admin,'create',null,null,{...data,items:[{qty:1,name:'Rua Fictícia 30'}]}))
+  async function observe(db,event,filter) {
+    const events=[]
+    const channel = db.channel('orders-'+randomUUID()).on('postgres_changes',
+      {event,schema:'public',table:'mc_orders',filter}, e=>events.push(e.new))
+    t.after(async()=>{await db.removeChannel(channel); db.realtime.disconnect()})
+    await new Promise((resolve,reject)=>{
+      const limit=setTimeout(()=>reject(new Error('Realtime indisponível')),12000)
+      channel.subscribe(status=>{
+        if(status==='SUBSCRIBED'){clearTimeout(limit);resolve()}
+      })
+    })
+    return events
+  }
+  async function delivered(events,since,verify,what) {
+    while (Date.now()-since<5000 && !events.some(verify))
+      await new Promise(resolve=>setTimeout(resolve,25))
+    assert.ok(events.some(verify) && Date.now()-since<5000,what+' fora do limite de 5 segundos')
+    t.diagnostic(what+' via Realtime em '+(Date.now()-since)+' ms')
+  }
+  const queue = await observe(one,'INSERT','unit_id=eq.'+a)
+  const forbidden = await observe(two,'INSERT','unit_id=eq.'+a)
+  const created=Date.now()
   const remote=await ok(change(admin,'create',null,null,data))
   orderIds.push(remote)
+  await delivered(queue,created,o=>o.id===remote,'Pedido')
+  const pickup=(db,action,revision,value=null,id=remote)=>db.rpc('mc_pickup',{
+    p_action:action,p_id:id,p_revision:revision,p_value:value
+  })
   await rejectedChange(change(admin,'create',null,null,{...data,number:'01042'}))
   const second=await ok(change(admin,'create',null,null,{...data,unit_id:b}))
   orderIds.push(second)
@@ -110,6 +136,7 @@ test('isolamento por unidade na API REST e bloqueio na sessão já aberta', asyn
   await ok(change(one,'missing',remote,2,{index:0,suggestion:'Arroz integral'}))
   await ok(change(one,'check',remote,3,{index:1,done:true}))
   assert.equal((await read(admin)).status,'missing')
+  await rejectedChange(pickup(one,'send',4,'004217'))
   await rejectedChange(change(one,'remove',remote,4,{index:0,adjusted:true}))
   await rejectedChange(change(admin,'remove',remote,4,{index:0}))
   await ok(change(admin,'replace',remote,4,{index:0,adjusted:true,item:{name:'Arroz integral',qty:2}}))
@@ -123,6 +150,38 @@ test('isolamento por unidade na API REST e bloqueio na sessão já aberta', asyn
   await ok(change(admin,'cancel',second,5))
   await rejectedChange(change(two,'check',second,6,{index:0,done:true}))
   assert.equal((await read(two,second)).status,'cancelled')
+  const updates=await observe(admin,'UPDATE','id=eq.'+remote)
+  await rejectedChange(pickup(two,'send',6,'004217'))
+  await rejectedChange(pickup(admin,'send',6,'004217'))
+  await rejectedChange(pickup(one,'send',6,'abc'))
+  const posted=Date.now()
+  await ok(pickup(one,'send',6,'004217'))
+  await delivered(updates,posted,o=>o.status==='code','Aviso de coleta')
+  assert.equal((await ok(pickup(admin,'read',7)))==='004217',true)
+  assert.ok(Date.now()-posted<5000,'Código demorou mais de cinco segundos')
+  await rejectedChange(pickup(two,'read',7))
+  await rejectedChange(pickup(one,'confirm',7))
+  await rejectedChange(pickup(admin,'deliver',7))
+  await ok(pickup(admin,'refuse',7))
+  assert.equal((await read(one)).refused,true)
+  await rejectedChange(pickup(admin,'read',8))
+  await ok(pickup(one,'send',8,'000777'))
+  await rejectedChange(pickup(admin,'confirm',7))
+  assert.equal((await ok(pickup(admin,'read',9)))==='000777',true)
+  await ok(pickup(admin,'confirm',9))
+  assert.equal((await read(one)).status,'authorized')
+  await rejectedChange(change(admin,'cancel',remote,10))
+  await rejectedChange(pickup(one,'deliver',10))
+  await ok(pickup(admin,'deliver',10))
+  assert.equal((await read(one)).status,'delivered')
+  await rejectedChange(pickup(admin,'read',11))
+  await rejectedChange(change(admin,'create',null,null,data))
+  const history=await ok(one.from('mc_events').select('*').eq('order_id',remote))
+  assert.ok(history.every(e=>e.actor_id && e.happened_at && e.actor_name))
+  assert.ok(history.length>=11)
+  assert.ok(!/004217|000777/.test(JSON.stringify([history,updates,await read(admin)])))
+  assert.equal(forbidden.length,0)
+  assert.ok((await one.schema('mc_private').from('pickup').select('*')).error)
   await ok(one.auth.updateUser({data:{role:'admin',unit_id:b}}))
   assert.deepEqual(await ok(one.from('mc_units').select('id')),[{id:a}])
   await ok(admin.from('mc_members').update({unit_id:b}).eq('id',me).select().single())
