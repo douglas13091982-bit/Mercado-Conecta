@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { CalendarDays, ClipboardList, LogOut, PencilLine, Plus, Store, UserRoundPlus, Users, X } from 'lucide-react'
+import { CalendarDays, ClipboardList, ScanLine, History, LogOut, PencilLine, Plus, Store, UserRoundPlus, Users, X } from 'lucide-react'
 import { staffInput, unitInput, type Workspace, type Member, type Unit } from './access.ts'
 import { saveRecord } from './api.ts'
+import { Orders } from './Orders.tsx'
+import { useOrders } from './useOrders.ts'
 import { Brand } from './Brand.tsx'
 
 type PanelProps = {
@@ -114,7 +116,9 @@ function Header({label, hint, children}: {label: string; hint: string; children?
 export function Panel({data, db, reload, exit}: PanelProps) {
   const {me, units, members} = data
   const admin = me.role === 'admin'
-  const [tab, setTab] = useState<'units'|'members'>('units')
+  const [tab, setTab] = useState<'orders'|'history'|'codes'|'units'|'members'>('orders')
+  const q=useOrders(db,me.unit_id)
+  const codes=q.rows.filter(o=>o.status==='code').length
   const [filter, setFilter] = useState('')
   const [edit, setEdit] = useState<Editor>()
   const [notice, setNotice] = useState('')
@@ -131,11 +135,14 @@ export function Panel({data, db, reload, exit}: PanelProps) {
     <aside>
       <Brand />
       <nav aria-label="Menu principal">
-        <div className="caption">{admin ? 'Gestão' : 'Operação'}</div>
+        <div className="caption">Operação</div>
+        <button aria-pressed={tab==='orders'} onClick={()=>setTab('orders')}><ClipboardList/>{admin?'Pedidos':'Minha fila'}</button>
         {admin ? <>
+          <button aria-pressed={tab==='codes'} onClick={()=>setTab('codes')}><ScanLine/>Códigos{codes>0 && <b className="counter">{codes}</b>}</button>
+          <div className="caption">Gestão</div>
           <button aria-pressed={tab === 'units'} onClick={() => setTab('units')}><Store />Mercados</button>
           <button aria-pressed={tab === 'members'} onClick={() => showMembers()}><Users />Usuários</button>
-        </> : <div className="nav-current"><ClipboardList />Minha fila</div>}
+        </> : <button aria-pressed={tab==='history'} onClick={()=>setTab('history')}><History/>Histórico</button>}
         <button className="mobile-exit" onClick={exit}><LogOut />Sair</button>
       </nav>
       <div className="profile"><Account name={me.name} />
@@ -146,19 +153,20 @@ export function Panel({data, db, reload, exit}: PanelProps) {
     <div className="min-w-0 flex-1">
       <header className="top"><div className="wrap between">
         <div className="flex items-center gap-5">
-          <span className="online">Conectado</span>
+          <span className={q.mode==='sync'?'online':'pending-line'}>{q.mode==='loading'?'Conectando…':q.mode==='offline'?'Reconectando…':q.live?'Conectado':'Sincronizando a cada 3 s'}</span>
           <span className="hidden items-center gap-2 border-l pl-5 sm:flex"><CalendarDays size={17} />{date}</span>
         </div>
         <div className="flex items-center gap-2"><Account name={me.name} />{me.name}</div>
       </div></header>
       <main className="wrap content">
         {notice && <div role="status" className="notice">{notice}</div>}
-        {!admin ? <>
-          <Identity unit={units[0]} />
-          <h1 className="my-6">Fila de pedidos</h1>
-          <div className="panel empty"><ClipboardList /><h2>Nenhum pedido na fila</h2>
-            <p>O recebimento de pedidos será habilitado na próxima etapa.</p></div>
-        </> : tab === 'units' ? <>
+        {q.mode==='offline' && <p role="alert" className="mb-4">Sem comunicação com o servidor. Não entregue a sacola até reconectar.</p>}
+        {q.audioError && <p role="alert">Confira a permissão de áudio deste navegador.</p>}
+        {tab!=='orders' && q.alerts.length>0 && <button className="notice" onClick={()=>setTab('orders')}>Ver pedidos que precisam de atenção ({q.alerts.length})</button>}
+        {!admin || tab==='orders' || tab==='codes' ?
+          <Orders key={tab} data={data} q={q} codes={tab==='codes'} history={tab==='history'}
+            goCodes={()=>setTab('codes')} notify={setNotice} />
+        : tab === 'units' ? <>
           <Header label="Mercados" hint="Unidades parceiras e suas equipes.">
             <button className="btn primary" onClick={() => setEdit({kind:'unit'})}><Plus /> Novo mercado</button>
           </Header>

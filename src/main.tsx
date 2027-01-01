@@ -150,13 +150,14 @@ function Session({db}: {db: SupabaseClient}) {
   }
   return <>
     {signOutError && <p role="alert">Falha ao sair. Tente novamente.</p>}
-    <Panel key={workspace.me.id} db={db} data={workspace} reload={reload} exit={exit} />
+    <Panel key={workspace.me.id+(workspace.me.unit_id??'admin')} db={db} data={workspace} reload={reload} exit={exit} />
   </>
 }
 
 createRoot(document.getElementById('root')!).render(
   client ? <Session db={client} /> :
-    <Card><h1>Configuração pendente</h1><p>Defina a URL e a chave pública do projeto Mercado Conecta antes de iniciar o painel.</p></Card>
+    <main className="demo"><div>Demonstração · Use apenas dados fictícios. Conecte o Supabase para operar.</div>
+      <iframe title="Prévia interativa do Mercado Conecta" src="/demonstracao.html" /></main>
 )
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
