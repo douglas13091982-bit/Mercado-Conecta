@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<symbol id="market0" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#e1f5e9"/><path fill="#07955d" d="M19 30Q5 30 8 14q15 3 11 16"/><path fill="#086741" d="M21 30Q16 12 32 9q2 18-11 21"/><path d="m21 28 6-10" fill="none" stroke="#b5e6b8" stroke-width="1.5" stroke-linecap="round"/></symbol>
+<symbol id="market1" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#fff0d8"/><path d="m6 28 10-18 11 18" fill="#e98621"/><path d="m16 28 9-16 9 16Z" fill="#ffb231"/><path d="m16 28 5-9 6 9" fill="#c6551a"/><circle cx="30" cy="10" r="3" fill="#f37f2b"/></symbol>
+<symbol id="market2" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#e9efff"/><path d="M8 25a12 12 0 0 1 24 0" fill="#4e79db"/><path d="M8 28h24M12 32h16" stroke="#234aaf" stroke-width="2" stroke-linecap="round"/><path d="M15 25a5 5 0 0 1 10 0" fill="#eef4ff"/></symbol>
+</svg>
